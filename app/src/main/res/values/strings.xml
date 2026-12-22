@@ -8,9 +8,11 @@
     <string name="started">بدأ التنزيل على هاتفك. تابع تقدّمه في الإشعارات.</string>
     <string name="preparing">جارٍ التحضير…</string>
     <string name="reading">جارٍ قراءة الفيديو…</string>
+    <string name="readingAudio">جارٍ قراءة الصوت…</string>
     <string name="updating">تحديث أداة التنزيل…</string>
     <string name="downloading">جارٍ التنزيل</string>
     <string name="merging">دمج الصوت مع الصورة…</string>
+    <string name="convertingAudio">تجهيز ملف الصوت…</string>
     <string name="saving">الحفظ في التنزيلات…</string>
     <string name="queued">في الانتظار: %1$d</string>
     <string name="done">اكتمل التنزيل</string>

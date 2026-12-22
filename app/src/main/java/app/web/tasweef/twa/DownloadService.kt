@@ -179,9 +179,10 @@ class DownloadService : Service() {
             synchronized(App.ytLock) { YoutubeDL.execute(req, job.id) { progress: Float, _: Long, line: String ->
                 when {
                     line.startsWith("[youtube]") || line.startsWith("[info]") ->
-                        paint(job, getString(R.string.reading), -1f)
+                        paint(job, getString(if (job.mode == "audio") R.string.readingAudio else R.string.reading), -1f)
+                    // an audio download has no picture to join: its file is only turned into the chosen format
                     line.contains("[Merger]") || line.contains("[ExtractAudio]") ->
-                        paint(job, getString(R.string.merging), -1f, force = true)
+                        paint(job, getString(if (job.mode == "audio") R.string.convertingAudio else R.string.merging), -1f, force = true)
                     progress >= 0f -> paint(job, getString(R.string.downloading), progress)
                 }
             } }
