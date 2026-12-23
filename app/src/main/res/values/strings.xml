@@ -30,7 +30,7 @@
     <string name="chUpdates">تحديثات التطبيق</string>
     <string name="updateReady">نسخة جديدة من تسويف</string>
     <string name="updateTap">اضغط للتحديث (%1$s ميجابايت)</string>
-    <string name="updateChecking">جارٍ البحث عن تحديث…</string>
+    <string name="updateChecking">جارٍ البحث عن تحديث</string>
     <string name="updateNone">تسويف محدَّث، وهذه آخر نسخة.</string>
     <string name="updateFailedCheck">تعذّر التحقق من التحديث. تأكد من الاتصال بالإنترنت.</string>
     <string name="updateOffer">حجمها %1$s ميجابايت، وتُثبَّت فوق النسخة الحالية دون أن تضيع بياناتك.</string>
@@ -41,8 +41,8 @@
     <string name="updateAllow">اسمح لتسويف بتثبيت التحديثات: فعّل «السماح من هذا المصدر» في الصفحة التالية ثم ارجع.</string>
     <string name="updateAllowBtn">فتح الإعدادات</string>
     <string name="updateNoPermission">لم يُسمح بالتثبيت بعد، فلم يكتمل التحديث. حاول مرة أخرى متى شئت.</string>
-    <string name="updateDownloading">جارٍ تنزيل التحديث…</string>
-    <string name="updateDownloadingPct">جارٍ تنزيل التحديث… %1$d٪</string>
+    <string name="updateDownloading">جارٍ تنزيل التحديث</string>
+    <string name="updateSize">%1$d من %2$d ميجابايت</string>
     <string name="updateFailed">تعذّر تنزيل التحديث. حاول مرة أخرى.</string>
     <string name="savedToDownloads">حُفظ الملف في التنزيلات ← Tasweef.</string>
     <string name="chPlayback">التشغيل</string>

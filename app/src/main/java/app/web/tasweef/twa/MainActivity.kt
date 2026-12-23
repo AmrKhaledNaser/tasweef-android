@@ -12,6 +12,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.provider.MediaStore
 import android.util.Base64
+import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -210,6 +211,17 @@ class MainActivity : ComponentActivity() {
 
     inner class Bridge {
         @JavascriptInterface fun version(): String = LauncherInfo.NATIVE_VERSION
+
+        /** The phone's own small taps, as its settings allow: tick (one step passed), tap (a press), hold (something lifted), drop (put down). */
+        @JavascriptInterface fun haptic(kind: String) {
+            val c = when (kind) {
+                "tick" -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
+                "hold" -> HapticFeedbackConstants.LONG_PRESS
+                "drop" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
+                else -> HapticFeedbackConstants.VIRTUAL_KEY
+            }
+            runOnUiThread { web.performHapticFeedback(c) }
+        }
 
         /** The phone's text size (1 = normal): the page's "match device" text size follows it. */
         @JavascriptInterface fun fontScale(): Float = resources.configuration.fontScale
