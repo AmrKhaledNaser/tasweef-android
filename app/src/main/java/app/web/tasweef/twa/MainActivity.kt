@@ -17,8 +17,10 @@ import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
+import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -53,10 +55,11 @@ import kotlin.concurrent.thread
  * The page talks to the app through window.TasweefApp (downloads on the phone, updates, Google sign-in…).
  */
 class MainActivity : ComponentActivity() {
-    private lateinit var web: KeepWebView
+    private lateinit var web: WebView
     private lateinit var root: FrameLayout
     private val taps by lazy { Taps(this) }
     @Volatile private var pageReady = false
+    @Volatile private var pageDrew = false // the page itself said it is on screen
     @Volatile private var trusted = false // the main page is tasweef.web.app (the bridge answers only then)
     private var insetTop = 0
     private var insetBottom = 0
@@ -83,7 +86,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = Color.TRANSPARENT
 
         root = FrameLayout(this)
-        web = KeepWebView(this)
+        web = WebView(this)
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -109,10 +112,10 @@ class MainActivity : ComponentActivity() {
             textZoom = 100 // same text size as the browser, whatever the phone's font-size setting
             userAgentString = "$userAgentString TasweefApp/${LauncherInfo.NATIVE_VERSION}"
         }
-        // after an update, the web page's old copies in the cache are of no use: empty it once
+        // after an update, the web page's old copies in the cache are of no use: empty it once, well after opening
         val build = packageManager.getPackageInfo(packageName, 0).lastUpdateTime
         if (prefs.getLong("cacheFor", 0L) != build) {
-            web.clearCache(true)
+            web.postDelayed({ if (!isDestroyed) web.clearCache(true) }, 30_000)
             prefs.edit().putLong("cacheFor", build).apply()
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true) // YouTube's player
@@ -130,8 +133,11 @@ class MainActivity : ComponentActivity() {
             }
         })
 
-        if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        else web.loadUrl(startUrl(intent) ?: HOME)
+        // (a saved state Android dropped or cut restores nothing: the app then opens at its start, not on an empty window)
+        if (savedInstanceState == null) web.loadUrl(startUrl(intent) ?: HOME)
+        else if (web.restoreState(savedInstanceState) == null) web.loadUrl(HOME)
+        // nothing on screen after this long (the first opening ever, on a connection that doesn't answer): say so
+        web.postDelayed({ if (!pageDrew && !isDestroyed) showNoPage() }, 25_000)
     }
 
     override fun onResume() {
@@ -147,26 +153,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        PlaybackService.onCommand = null
-        PlaybackService.stop(this)
         taps.close()
         super.onDestroy()
-    }
-
-    /** A video or audio playing: kept going when the screen turns off (see KeepWebView and PlaybackService). */
-    private fun mediaStarted(title: String) = runOnUiThread {
-        web.keepPlaying = true
-        PlaybackService.onCommand = { cmd ->
-            runOnUiThread {
-                if (cmd == "stop") { js("window.__twMedia && window.__twMedia('pause')"); web.keepPlaying = false }
-                else js("window.__twMedia && window.__twMedia('$cmd')")
-            }
-        }
-        try { PlaybackService.start(this, title) } catch (_: Exception) { /* not allowed to start now: it still plays while the screen is on */ }
-    }
-    private fun mediaStopped() = runOnUiThread {
-        web.keepPlaying = false
-        PlaybackService.stop(this)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -176,7 +164,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        web.saveState(outState)
+        if (pageDrew) web.saveState(outState)
     }
 
     /** Where to open: a shared link goes to /share, a tasweef.web.app link opens itself, otherwise home. */
@@ -232,18 +220,11 @@ class MainActivity : ComponentActivity() {
         /** The phone's text size (1 = normal): the page's "match device" text size follows it. */
         @JavascriptInterface fun fontScale(): Float = resources.configuration.fontScale
 
-        /** The page's player opened (a video or audio starts): it keeps playing with the screen off. */
-        @JavascriptInterface fun mediaStart(title: String) = mediaStarted(title)
-        /** The player closed. */
-        @JavascriptInterface fun mediaStop() = mediaStopped()
-        /** Paused or playing again in the page: the notification's button follows. */
-        @JavascriptInterface fun mediaState(playing: Boolean) { PlaybackService.state(this@MainActivity, playing) }
-
         /** Safe-area sizes in CSS px, for the launch animation to start exactly where Android's launch screen is. */
         @JavascriptInterface fun insets(): String = "{\"top\":$insetTop,\"bottom\":$insetBottom}"
 
         /** The page's launch animation has drawn its first frame: Android's launch screen can go. */
-        @JavascriptInterface fun ready() { pageReady = true }
+        @JavascriptInterface fun ready() { pageReady = true; pageDrew = true }
 
         /** Colour behind the status and navigation bars, and the theme the person chose (system | light | dark). */
         @JavascriptInterface fun setBars(color: String, dark: Boolean, theme: String) {
@@ -376,6 +357,24 @@ class MainActivity : ComponentActivity() {
             view.postDelayed({ pageReady = true }, 1200)
         }
 
+        // Android stops the page's process now and then (memory needed elsewhere, or a page error). Left alone, the
+        // window stays empty for good, or the app closes: a new page takes its place instead.
+        override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
+            if (view !== web) return true
+            pageDrew = false // nothing of it to save
+            root.removeView(view)
+            view.destroy()
+            val now = android.os.SystemClock.elapsedRealtime()
+            if (now - lastGone < 20_000) { finish(); return true } // twice in a row: closed, and opened again by hand
+            lastGone = now
+            recreate()
+            return true
+        }
+
+        override fun onReceivedError(view: WebView, req: WebResourceRequest, err: WebResourceError) {
+            if (req.isForMainFrame) showNoPage()
+        }
+
         // a downloaded file played inside the page: /__/twdl/{id} is answered from the phone, with byte ranges so
         // the player can seek
         override fun shouldInterceptRequest(view: WebView, req: WebResourceRequest): WebResourceResponse? {
@@ -394,6 +393,17 @@ class MainActivity : ComponentActivity() {
             try { startActivity(Intent(Intent.ACTION_VIEW, u).addCategory(Intent.CATEGORY_BROWSABLE)) } catch (_: ActivityNotFoundException) {}
             return true
         }
+    }
+
+    /** The site can't be reached and the app isn't on the phone yet: a plain page saying so, with a button to try again. */
+    private fun showNoPage() {
+        val dark = isNight()
+        val html = """<!doctype html><html lang="ar" dir="rtl"><meta name="viewport" content="width=device-width,initial-scale=1">
+            <body style="margin:0;height:100vh;display:grid;place-content:center;justify-items:center;gap:18px;padding:24px;box-sizing:border-box;text-align:center;font:17px/1.7 sans-serif;background:${if (dark) "#181818" else "#fff"};color:${if (dark) "#f1f1f1" else "#142029"}">
+            <div><b style="font-size:20px">${getString(R.string.noPageTitle)}</b><br>${getString(R.string.noPageBody)}</div>
+            <a href="$HOME" style="padding:10px 26px;border-radius:10px;background:#129C99;color:#fff;text-decoration:none;font-weight:600">${getString(R.string.tryAgain)}</a>"""
+        web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null)
+        pageReady = true
     }
 
     private fun serveDownload(id: String, range: String?): WebResourceResponse {
@@ -472,6 +482,7 @@ class MainActivity : ComponentActivity() {
     }
 
     companion object {
+        private var lastGone = 0L
         const val HOST = "tasweef.web.app"
         const val AUTH_HOST = "tasweef-a6f0f.firebaseapp.com"
         const val ORIGIN = "https://$HOST"

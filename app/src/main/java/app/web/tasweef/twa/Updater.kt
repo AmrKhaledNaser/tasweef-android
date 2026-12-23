@@ -65,13 +65,18 @@ object Updater {
         if (now - prefs.getLong("resumeCheckedAt", 0) < 10 * 60 * 1000L) return
         prefs.edit().putLong("resumeCheckedAt", now).apply()
         thread(name = "update-check-ui") {
+            Thread.sleep(5000) // the app opens first
             val info = fetch(activity) ?: return@thread
             prefs.edit().putLong("checkedAt", now).apply()
             if (info.code <= installedCode(activity)) return@thread
             if (prefs.getLong("offered", 0) == info.code && now - prefs.getLong("offeredAt", 0) < 24 * 3600 * 1000L) return@thread
-            prefs.edit().putLong("offered", info.code).putLong("offeredAt", now).apply()
             activity.runOnUiThread {
-                if (!activity.isFinishing) activity.startActivity(Intent(activity, UpdateActivity::class.java))
+                if (activity.isFinishing || activity.isDestroyed || !activity.hasWindowFocus()) { // left meanwhile: next time
+                    prefs.edit().putLong("resumeCheckedAt", 0).apply()
+                    return@runOnUiThread
+                }
+                prefs.edit().putLong("offered", info.code).putLong("offeredAt", now).apply()
+                activity.startActivity(Intent(activity, UpdateActivity::class.java))
             }
         }
     }
