@@ -14,25 +14,25 @@
 html,body{height:100%;margin:0;background:transparent;overflow:hidden}
 body{font:400 15px/1.7 CairoU,"Segoe UI",sans-serif;color:var(--ink)}
 #dim{position:fixed;inset:0;background:#000;opacity:0;transition:opacity .24s}
-#sheet{position:fixed;left:50%;top:50%;width:min(296px,calc(100vw - 48px));max-height:calc(100vh - 48px);overflow:auto;padding:16px;background:var(--sheet);border-radius:16px;box-shadow:0 18px 50px -12px rgba(0,0,0,.55);opacity:0;transform:translate(-50%,-50%) scale(.94);transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .18s}
+#sheet{position:fixed;left:50%;top:50%;width:min(328px,calc(100vw - 44px));max-height:calc(100vh - 48px);overflow:auto;padding:20px 18px 18px;background:var(--sheet);border-radius:18px;box-shadow:0 18px 50px -12px rgba(0,0,0,.55);opacity:0;transform:translate(-50%,-50%) scale(.94);transition:transform .24s cubic-bezier(.2,.8,.2,1),opacity .18s}
 .open #dim{opacity:.55}.open #sheet{opacity:1;transform:translate(-50%,-50%)}
 #in{transition:opacity .14s}#in.sw{opacity:0}
-header{display:flex;align-items:center;gap:10px}
-#mark{flex:none;width:34px;height:34px;border-radius:9px;background:var(--soft);display:grid;place-items:center}
-#mark svg{width:14px;height:18px;display:block}
-h1{margin:0;font-size:15px;font-weight:700;line-height:1.45}
-p{margin:8px 0 0;font-size:13px;line-height:1.65;color:var(--ink2)}p:empty{display:none}
-#prog{margin-top:14px}
-#nums{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:6px;color:var(--ink2);font-size:12.5px}
-#pct{font-size:14px;font-weight:600;line-height:1.3;color:var(--ink)}
-#bar{height:6px;border-radius:3px;background:var(--soft);overflow:hidden}
+header{display:flex;align-items:center;gap:12px}
+#mark{flex:none;width:40px;height:40px;border-radius:11px;background:var(--soft);display:grid;place-items:center}
+#mark svg{width:16px;height:21px;display:block}
+h1{margin:0;font-size:16.5px;font-weight:700;line-height:1.45}
+p{margin:11px 0 0;font-size:14px;line-height:1.65;color:var(--ink2)}p:empty{display:none}
+#prog{margin-top:18px}
+#nums{display:flex;align-items:baseline;justify-content:space-between;margin-bottom:8px;color:var(--ink2);font-size:13.5px}
+#pct{font-size:16px;font-weight:600;line-height:1.3;color:var(--ink)}
+#bar{height:7px;border-radius:4px;background:var(--soft);overflow:hidden}
 #bar i{display:block;height:100%;width:100%;border-radius:4px;background:var(--accent);transform:translateX(100%);transition:transform .35s cubic-bezier(.3,.7,.3,1)}
 #bar.wait i{width:36%;animation:w 1.15s cubic-bezier(.5,0,.4,1) infinite;transition:none}
 @keyframes w{from{transform:translateX(110%)}to{transform:translateX(-290%)}}
-#btns{display:flex;gap:8px;margin-top:14px}
-button{flex:1;position:relative;height:38px;border:0;border-radius:9px;font:600 14px CairoU,sans-serif;background:var(--soft);color:var(--ink);transition:transform .12s,opacity .12s}
+#btns{display:flex;gap:9px;margin-top:18px}
+button{flex:1;position:relative;height:44px;border:0;border-radius:11px;font:600 15px CairoU,sans-serif;background:var(--soft);color:var(--ink);transition:transform .12s,opacity .12s}
 button.p{flex:1.6;background:var(--accent);color:var(--on)}button:active{transform:scale(.97);opacity:.85}
-button::after{content:"";position:absolute;inset:-5px 0}button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+button::after{content:"";position:absolute;inset:-2px 0}button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}#bar.wait i{animation-duration:2.6s}}
 </style></head><body>
