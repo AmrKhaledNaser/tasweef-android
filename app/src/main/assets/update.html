@@ -44,7 +44,7 @@ button::after{content:"";position:absolute;inset:-5px 0}button:focus-visible{out
 <div id="btns"><button class="p" id="a"></button><button id="b"></button></div>
 </div></main>
 <script>
-var $=function(i){return document.getElementById(i)},step='',ar=function(s){return String(s).replace(/\d/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[d]})};
+var $=function(i){return document.getElementById(i)},step='',ar=function(s){return String(s).replace(/(\d)\.(?=\d)/g,'$1٫').replace(/\d/g,function(d){return '٠١٢٣٤٥٦٧٨٩'[d]})};
 /* o: { step, title, text, yes:[label,name], no:[label,name], pct (−1: not known), size, dark } */
 function ui(o){
   if(o.dark!==undefined)document.documentElement.classList.toggle('dark',o.dark);

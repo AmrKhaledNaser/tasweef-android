@@ -8,6 +8,7 @@
     <!-- a video or audio keeps playing with the screen off: a playback notification, the CPU and Wi-Fi kept awake -->
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
     <uses-permission android:name="android.permission.WAKE_LOCK" />
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- the app updates itself: it downloads the new APK and hands it to Android's installer -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <!-- only Android 9 and older need this to save into Downloads -->

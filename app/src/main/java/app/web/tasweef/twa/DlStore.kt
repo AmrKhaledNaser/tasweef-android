@@ -39,11 +39,13 @@ object DlStore {
         val list = read(c)
         val out = JSONArray()
         val known = mutableSetOf<String>()
+        // one question for all the files, instead of one for each
+        val library = if (Build.VERSION.SDK_INT >= 29) library(c) else emptyMap()
         var changed = false
         val keep = JSONArray()
         for (i in 0 until list.length()) {
             val o = list.optJSONObject(i) ?: continue
-            val size = sizeOf(c, Uri.parse(o.optString("uri")))
+            val size = library[o.optString("uri")]?.size ?: sizeOf(c, Uri.parse(o.optString("uri")))
             if (size < 0) { changed = true; continue } // deleted elsewhere
             keep.put(o)
             known += o.optString("uri")
@@ -51,26 +53,37 @@ object DlStore {
         }
         if (changed) prefs(c).edit().putString("list", keep.toString()).apply()
         // older downloads (before the app kept this list): the files it saved into Downloads/Tasweef
-        if (Build.VERSION.SDK_INT >= 29) try {
+        for ((uri, f) in library) {
+            if (uri in known || (!f.mime.startsWith("video") && !f.mime.startsWith("audio"))) continue
+            out.put(JSONObject().put("id", "m" + f.id).put("uri", uri).put("name", f.name)
+                .put("mime", f.mime).put("mode", if (f.mime.startsWith("audio")) "audio" else "video")
+                .put("url", "").put("title", f.name.substringBeforeLast('.'))
+                .put("at", f.added * 1000).put("size", f.size))
+        }
+        val sorted = (0 until out.length()).map { out.getJSONObject(it) }.sortedByDescending { it.optLong("at") }
+        return JSONArray(sorted).toString()
+    }
+
+    private class Found(val id: Long, val name: String, val mime: String, val size: Long, val added: Long)
+
+    /** What the phone's media library has of this app's files in Downloads/Tasweef, by address. */
+    @androidx.annotation.RequiresApi(29)
+    private fun library(c: Context): Map<String, Found> {
+        val all = linkedMapOf<String, Found>()
+        try {
             c.contentResolver.query(
                 MediaStore.Downloads.EXTERNAL_CONTENT_URI,
                 arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.MIME_TYPE, MediaStore.MediaColumns.SIZE, MediaStore.MediaColumns.DATE_ADDED),
                 MediaStore.MediaColumns.RELATIVE_PATH + " LIKE ?", arrayOf("Download/Tasweef%"), null,
             )?.use { cur ->
                 while (cur.moveToNext()) {
-                    val uri = ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, cur.getLong(0)).toString()
-                    if (uri in known) continue
-                    val mime = cur.getString(2) ?: ""
-                    if (!mime.startsWith("video") && !mime.startsWith("audio")) continue
-                    out.put(JSONObject().put("id", "m" + cur.getLong(0)).put("uri", uri).put("name", cur.getString(1) ?: "")
-                        .put("mime", mime).put("mode", if (mime.startsWith("audio")) "audio" else "video")
-                        .put("url", "").put("title", (cur.getString(1) ?: "").substringBeforeLast('.'))
-                        .put("at", cur.getLong(4) * 1000).put("size", cur.getLong(3)))
+                    val id = cur.getLong(0)
+                    all[ContentUris.withAppendedId(MediaStore.Downloads.EXTERNAL_CONTENT_URI, id).toString()] =
+                        Found(id, cur.getString(1) ?: "", cur.getString(2) ?: "", cur.getLong(3), cur.getLong(4))
                 }
             }
         } catch (_: Exception) { /* no media library access: only the kept list */ }
-        val sorted = (0 until out.length()).map { out.getJSONObject(it) }.sortedByDescending { it.optLong("at") }
-        return JSONArray(sorted).toString()
+        return all
     }
 
     /** The file of one download, by its id in the list. */

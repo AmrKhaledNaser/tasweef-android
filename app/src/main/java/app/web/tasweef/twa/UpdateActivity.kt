@@ -20,11 +20,13 @@ import org.json.JSONObject
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
  * Shows the update offer, downloads the new APK inside the app (no browser) and opens Android's installer.
  * Reached from the update notification, or from the web app's settings (tasweef://update).
+ * Only what changed since the installed build is downloaded, when the release has it (ApkPatch).
  * What is seen is one popup, assets/update.html, in the app's own look; this class tells it what to show.
  */
 class UpdateActivity : Activity() {
@@ -64,7 +66,7 @@ class UpdateActivity : Activity() {
         sheet.loadUrl("file:///android_asset/update.html")
         show("check", R.string.updateChecking) { put("pct", -1).put("no", button(R.string.cancel, "close")) }
         thread {
-            val i = Updater.fetch()
+            val i = Updater.fetch(this)
             runOnUiThread {
                 if (closing || isFinishing) return@runOnUiThread
                 when {
@@ -100,7 +102,7 @@ class UpdateActivity : Activity() {
     private fun message(text: Int) = show("message", text) { put("yes", button(R.string.ok, "close")) }
 
     private fun offer(i: Updater.Info) = show("offer", R.string.updateReady) {
-        put("text", getString(R.string.updateOffer, Updater.mb(i.size)))
+        put("text", getString(R.string.updateOffer, Updater.mb(i.toDownload)))
         put("yes", button(R.string.updateNow, "start")).put("no", button(R.string.later, "close"))
     }
 
@@ -153,48 +155,67 @@ class UpdateActivity : Activity() {
 
     private fun progress(got: Long, total: Long) = show("download", R.string.updateDownloading) {
         put("pct", if (total > 0) (got * 100 / total).toInt().coerceIn(0, 100) else -1)
-        if (total > 0) put("size", getString(R.string.updateSize, (got / 1048576).toInt(), ((total + 524288) / 1048576).toInt()))
+        if (total > 0) put("size", getString(R.string.updateSize, if (total < 10 * 1048576L) "%.1f".format(Locale.US, got / 1048576.0) else (got / 1048576).toString(), Updater.mb(total)))
         put("no", button(R.string.cancel, "close"))
     }
 
+    /** The small update when there is one for this build; the whole APK when there isn't, or it doesn't work out. */
     private fun download() {
         val i = info ?: return close()
-        progress(0, i.size)
+        progress(0, i.toDownload)
         thread {
-            val file = File(cacheDir, "updates/tasweef.apk").apply { parentFile?.mkdirs(); delete() }
+            val dir = File(cacheDir, "updates").apply { mkdirs() }
+            val apk = File(dir, "tasweef.apk").apply { delete() }
             try {
-                val c = (URL(i.url).openConnection() as HttpURLConnection).apply { connectTimeout = 15000; readTimeout = 30000; instanceFollowRedirects = true }
-                val total = c.contentLengthLong.takeIf { it > 0 } ?: i.size
-                var got = 0L
-                var painted = 0L
-                c.inputStream.use { input ->
-                    file.outputStream().use { out ->
-                        val buf = ByteArray(64 * 1024)
-                        while (true) {
-                            if (cancelled) return@thread
-                            val n = input.read(buf)
-                            if (n < 0) break
-                            out.write(buf, 0, n)
-                            got += n
-                            val now = SystemClock.elapsedRealtime()
-                            if (now - painted > 150) {
-                                painted = now
-                                val g = got
-                                runOnUiThread { if (!closing) progress(g, total) }
-                            }
-                        }
-                    }
+                val part = i.part
+                val patch = File(dir, "update.patch")
+                val built = part != null && try {
+                    get(part.url, part.size, patch) && ApkPatch.apply(File(applicationInfo.sourceDir), patch, apk)
+                } catch (_: Exception) {
+                    false
+                } finally {
+                    patch.delete()
                 }
-                runOnUiThread {
-                    if (closing) return@runOnUiThread
-                    progress(got, maxOf(got, 1L))
-                    sheet.postDelayed({ if (!closing) install(file) }, 450) // the bar is seen reaching its end
+                if (cancelled) return@thread
+                if (!built) {
+                    apk.delete()
+                    if (!get(i.url, i.size, apk)) return@thread
                 }
+                runOnUiThread { sheet.postDelayed({ if (!closing) install(apk) }, 450) } // the bar is seen reaching its end
             } catch (_: Exception) {
-                file.delete()
+                apk.delete()
                 runOnUiThread { if (!closing) message(R.string.updateFailed) }
             }
         }
+    }
+
+    /** Downloads one file, showing how far it has got. False: cancelled. */
+    private fun get(url: String, size: Long, to: File): Boolean {
+        val c = (URL(url).openConnection() as HttpURLConnection).apply { connectTimeout = 15000; readTimeout = 30000; instanceFollowRedirects = true }
+        val total = c.contentLengthLong.takeIf { it > 0 } ?: size
+        var got = 0L
+        var painted = 0L
+        c.inputStream.use { input ->
+            to.outputStream().use { out ->
+                val buf = ByteArray(64 * 1024)
+                while (true) {
+                    if (cancelled) return false
+                    val n = input.read(buf)
+                    if (n < 0) break
+                    out.write(buf, 0, n)
+                    got += n
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - painted > 150) {
+                        painted = now
+                        val g = got
+                        runOnUiThread { if (!closing) progress(g, total) }
+                    }
+                }
+            }
+        }
+        val all = maxOf(got, 1L)
+        runOnUiThread { if (!closing) progress(all, all) }
+        return true
     }
 
     private fun install(file: File) {

@@ -44,6 +44,7 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import kotlinx.coroutines.launch
 import org.json.JSONObject
 import java.io.File
+import kotlin.concurrent.thread
 
 /**
  * The app: tasweef.web.app in the app's own window (Android's WebView), so it opens at once, without Chrome
@@ -54,6 +55,7 @@ import java.io.File
 class MainActivity : ComponentActivity() {
     private lateinit var web: KeepWebView
     private lateinit var root: FrameLayout
+    private val taps by lazy { Taps(this) }
     @Volatile private var pageReady = false
     @Volatile private var trusted = false // the main page is tasweef.web.app (the bridge answers only then)
     private var insetTop = 0
@@ -147,6 +149,7 @@ class MainActivity : ComponentActivity() {
     override fun onDestroy() {
         PlaybackService.onCommand = null
         PlaybackService.stop(this)
+        taps.close()
         super.onDestroy()
     }
 
@@ -214,6 +217,7 @@ class MainActivity : ComponentActivity() {
 
         /** The phone's own small taps, as its settings allow: tick (one step passed), tap (a press), hold (something lifted), drop (put down). */
         @JavascriptInterface fun haptic(kind: String) {
+            taps.stop()
             val c = when (kind) {
                 "hold" -> HapticFeedbackConstants.LONG_PRESS
                 "drop" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
@@ -221,6 +225,9 @@ class MainActivity : ComponentActivity() {
             }
             runOnUiThread { web.performHapticFeedback(c) }
         }
+
+        /** [n] places passed by something being moved: that many small ticks, [gap] ms apart, [strength] from 0 to 1. */
+        @JavascriptInterface fun ticks(n: Int, strength: Float, gap: Int) = taps.ticks(n, strength, gap)
 
         /** The phone's text size (1 = normal): the page's "match device" text size follows it. */
         @JavascriptInterface fun fontScale(): Float = resources.configuration.fontScale
@@ -267,6 +274,15 @@ class MainActivity : ComponentActivity() {
 
         /** Every download still on the phone, newest first (JSON). Played in the page from /__/twdl/{id}. */
         @JavascriptInterface fun downloads(): String = if (trusted) DlStore.list(this@MainActivity) else "[]"
+
+        /** The same list without keeping the page waiting: looked up beside it, then given to its __twDlList. */
+        @JavascriptInterface fun downloadsAsync() {
+            if (!trusted) return
+            thread(name = "downloads-list") {
+                val list = DlStore.list(this@MainActivity)
+                if (!isDestroyed) js("window.__twDlList && window.__twDlList(${JSONObject.quote(list)})")
+            }
+        }
 
         /** Deletes one download from the phone (the page asked the person first). */
         @JavascriptInterface fun deleteDownload(id: String): Boolean = trusted && DlStore.delete(this@MainActivity, id)

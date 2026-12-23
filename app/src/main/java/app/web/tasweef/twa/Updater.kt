@@ -13,6 +13,7 @@ import androidx.core.content.pm.PackageInfoCompat
 import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Locale
 import kotlin.concurrent.thread
 
 /**
@@ -25,13 +26,17 @@ object Updater {
     private const val CH = "updates"
     private const val NOTE_ID = 4301
 
-    data class Info(val code: Long, val name: String, val url: String, val size: Long)
+    /** [part]: what changed since the build on this phone, when the release has it (see ApkPatch). */
+    data class Info(val code: Long, val name: String, val url: String, val size: Long, val part: Part? = null) {
+        val toDownload get() = part?.size ?: size
+    }
+    data class Part(val url: String, val size: Long)
 
     fun installedCode(ctx: Context): Long =
         PackageInfoCompat.getLongVersionCode(ctx.packageManager.getPackageInfo(ctx.packageName, 0))
 
     /** Reads version.json; null when offline or malformed. Runs on the calling thread. */
-    fun fetch(): Info? = try {
+    fun fetch(ctx: Context): Info? = try {
         val c = (URL(INFO_URL).openConnection() as HttpURLConnection).apply {
             connectTimeout = 10000; readTimeout = 10000; instanceFollowRedirects = true
             setRequestProperty("Cache-Control", "no-cache")
@@ -43,6 +48,8 @@ object Updater {
             name = j.optString("name", ""),
             url = if (is64) j.getString("url") else j.optString("url32", j.getString("url")),
             size = if (is64) j.optLong("size") else j.optLong("size32", j.optLong("size")),
+            part = j.optJSONObject(if (is64) "from" else "from32")?.optJSONObject(installedCode(ctx).toString())
+                ?.let { Part(it.getString("url"), it.getLong("size")) },
         )
     } catch (_: Exception) {
         null
@@ -58,7 +65,7 @@ object Updater {
         if (now - prefs.getLong("resumeCheckedAt", 0) < 10 * 60 * 1000L) return
         prefs.edit().putLong("resumeCheckedAt", now).apply()
         thread(name = "update-check-ui") {
-            val info = fetch() ?: return@thread
+            val info = fetch(activity) ?: return@thread
             prefs.edit().putLong("checkedAt", now).apply()
             if (info.code <= installedCode(activity)) return@thread
             if (prefs.getLong("offered", 0) == info.code && now - prefs.getLong("offeredAt", 0) < 24 * 3600 * 1000L) return@thread
@@ -75,7 +82,7 @@ object Updater {
         val now = System.currentTimeMillis()
         if (now - prefs.getLong("checkedAt", 0) < 6 * 3600 * 1000L) return
         thread(name = "update-check") {
-            val info = fetch() ?: return@thread
+            val info = fetch(ctx) ?: return@thread
             prefs.edit().putLong("checkedAt", now).apply()
             if (info.code <= installedCode(ctx)) return@thread
             if (prefs.getLong("notified", 0) == info.code) return@thread
@@ -97,7 +104,7 @@ object Updater {
             .setSmallIcon(R.drawable.ic_notification)
             .setColor(ContextCompat.getColor(ctx, R.color.accent))
             .setContentTitle(ctx.getString(R.string.updateReady))
-            .setContentText(ctx.getString(R.string.updateTap, mb(info.size)))
+            .setContentText(ctx.getString(R.string.updateTap, mb(info.toDownload)))
             .setAutoCancel(true)
             .setContentIntent(open)
             .build()
@@ -106,5 +113,13 @@ object Updater {
         } catch (_: SecurityException) { /* notifications off: the update is still offered from the app's settings */ }
     }
 
-    fun mb(bytes: Long): String = if (bytes > 0) "%d".format(Math.round(bytes / 1048576.0)) else "؟"
+    /** "56", "3.3", "0.1": small ones with a decimal. */
+    fun mb(bytes: Long): String {
+        val m = bytes / 1048576.0
+        return when {
+            bytes <= 0 -> "؟"
+            m < 9.95 -> "%.1f".format(Locale.US, maxOf(m, 0.1))
+            else -> Math.round(m).toString()
+        }
+    }
 }

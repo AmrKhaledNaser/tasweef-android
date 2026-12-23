@@ -42,7 +42,7 @@
     <string name="updateAllowBtn">فتح الإعدادات</string>
     <string name="updateNoPermission">لم يُسمح بالتثبيت بعد، فلم يكتمل التحديث. حاول مرة أخرى متى شئت.</string>
     <string name="updateDownloading">جارٍ تنزيل التحديث</string>
-    <string name="updateSize">%1$d من %2$d ميجابايت</string>
+    <string name="updateSize">%1$s من %2$s ميجابايت</string>
     <string name="updateFailed">تعذّر تنزيل التحديث. حاول مرة أخرى.</string>
     <string name="savedToDownloads">حُفظ الملف في التنزيلات ← Tasweef.</string>
     <string name="chPlayback">التشغيل</string>
