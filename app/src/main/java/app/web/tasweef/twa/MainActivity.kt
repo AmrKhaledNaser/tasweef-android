@@ -215,7 +215,6 @@ class MainActivity : ComponentActivity() {
         /** The phone's own small taps, as its settings allow: tick (one step passed), tap (a press), hold (something lifted), drop (put down). */
         @JavascriptInterface fun haptic(kind: String) {
             val c = when (kind) {
-                "tick" -> if (Build.VERSION.SDK_INT >= 34) HapticFeedbackConstants.SEGMENT_FREQUENT_TICK else HapticFeedbackConstants.CLOCK_TICK
                 "hold" -> HapticFeedbackConstants.LONG_PRESS
                 "drop" -> if (Build.VERSION.SDK_INT >= 30) HapticFeedbackConstants.CONFIRM else HapticFeedbackConstants.VIRTUAL_KEY
                 else -> HapticFeedbackConstants.VIRTUAL_KEY
