@@ -1,0 +1,56 @@
+name: Playback notification test
+
+# A test only: builds the app for an emulator, plays a sound and photographs the notification, before and after the
+# change in .github/emu/notify.patch. It publishes nothing.
+on:
+  push:
+    branches: [main]
+    paths: [".github/emu/**", ".github/workflows/emu.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [after]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.14.3"
+      - name: Build for the emulator
+        run: |
+          if [ "${{ matrix.variant }}" = "after" ] && ! git apply --reverse --check .github/emu/notify.patch 2>/dev/null; then git apply .github/emu/notify.patch; fi
+          sed -i 's/include("arm64-v8a", "armeabi-v7a")/include("x86_64")/' app/build.gradle.kts
+          sed -i 's/web.addJavascriptInterface(Bridge(), "TasweefApp")/&; android.webkit.WebView.setWebContentsDebuggingEnabled(true)/' app/src/main/java/app/web/tasweef/twa/MainActivity.kt
+          VERSION_CODE=999999 gradle assembleDebug --no-daemon -q  # (an old build number would open the update page)
+          cp app/build/outputs/apk/debug/app-x86_64-debug.apk "$RUNNER_TEMP/app.apk"
+          pip install -q websocket-client pillow
+      - name: Let the emulator use the processor
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules && sudo udevadm trigger --name-match=kvm
+      - uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 34
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          script: python3 .github/emu/test.py "$RUNNER_TEMP/app.apk" out ${{ matrix.variant }}
+      - name: Pictures into the log
+        if: always()
+        run: python3 .github/emu/pics.py out
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ${{ matrix.variant }}
+          path: out

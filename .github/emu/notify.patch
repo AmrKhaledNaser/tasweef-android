@@ -1,0 +1,129 @@
+diff --git a/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt b/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt
+index a0aae34..d585aa6 100644
+--- a/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt
++++ b/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt
+@@ -13,7 +13,6 @@ import android.content.IntentFilter
+ import android.content.pm.ServiceInfo
+ import android.graphics.Bitmap
+ import android.graphics.BitmapFactory
+-import android.graphics.drawable.Icon
+ import android.media.AudioManager
+ import android.media.MediaMetadata
+ import android.media.session.MediaSession
+@@ -25,6 +24,7 @@ import android.os.Looper
+ import android.os.PowerManager
+ import android.os.SystemClock
+ import android.util.Base64
++import android.widget.RemoteViews
+ import androidx.core.app.ServiceCompat
+ import androidx.core.content.ContextCompat
+ import java.net.HttpURLConnection
+@@ -161,10 +161,26 @@ class PlaybackService : Service() {
+         }
+     }
+ 
+-    private fun button(icon: Int, label: Int, cmd: String, code: Int): Notification.Action {
+-        val press = PendingIntent.getService(this, code, Intent(this, PlaybackService::class.java).setAction(cmd),
+-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+-        return Notification.Action.Builder(Icon.createWithResource(this, icon), getString(label), press).build()
++    private fun press(cmd: String, code: Int): PendingIntent = PendingIntent.getService(this, code,
++        Intent(this, PlaybackService::class.java).setAction(cmd), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
++
++    // the notification's own layout: a phone shows an ordinary notification's buttons only once it is opened
++    private fun view(now: Now?, big: Boolean) = RemoteViews(packageName, if (big) R.layout.note_big else R.layout.note_small).apply {
++        setTextViewText(R.id.nb_title, now?.title?.ifEmpty { null } ?: getString(R.string.appName))
++        setTextViewText(R.id.nb_artist, now?.artist.orEmpty())
++        fun on(id: Int, icon: Int, label: Int, cmd: String, code: Int) {
++            setImageViewResource(id, icon)
++            setContentDescription(id, getString(label))
++            setOnClickPendingIntent(id, press(cmd, code))
++        }
++        on(R.id.nb_back, R.drawable.ic_play_back, R.string.playBack, "back", 2)
++        if (now?.playing == true) on(R.id.nb_play, R.drawable.ic_play_pause, R.string.playPause, "pause", 3)
++        else on(R.id.nb_play, R.drawable.ic_play_play, R.string.playResume, "play", 4)
++        on(R.id.nb_fwd, R.drawable.ic_play_fwd, R.string.playFwd, "fwd", 5)
++        if (big) {
++            on(R.id.nb_prev, R.drawable.ic_play_prev, R.string.playPrev, "prev", 1)
++            on(R.id.nb_next, R.drawable.ic_play_next, R.string.playNext, "next", 6)
++        }
+     }
+ 
+     private fun note(now: Now?): Notification {
+@@ -184,13 +200,9 @@ class PlaybackService : Service() {
+             .setOngoing(playing)
+             .setCategory(Notification.CATEGORY_TRANSPORT)
+             .setVisibility(Notification.VISIBILITY_PUBLIC)
+-            .addAction(button(R.drawable.ic_play_prev, R.string.playPrev, "prev", 1))
+-            .addAction(button(R.drawable.ic_play_back, R.string.playBack, "back", 2))
+-            .addAction(if (playing) button(R.drawable.ic_play_pause, R.string.playPause, "pause", 3)
+-                else button(R.drawable.ic_play_play, R.string.playResume, "play", 4))
+-            .addAction(button(R.drawable.ic_play_fwd, R.string.playFwd, "fwd", 5))
+-            .addAction(button(R.drawable.ic_play_next, R.string.playNext, "next", 6))
+-            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(1, 2, 3)) // (no session: see the top)
++            .setStyle(Notification.DecoratedCustomViewStyle())
++            .setCustomContentView(view(now, false))
++            .setCustomBigContentView(view(now, true))
+             // without this Android 12 and later may hold the notification back for 10 seconds
+             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
+             .build()
+diff --git a/app/src/main/res/layout/note_big.xml b/app/src/main/res/layout/note_big.xml
+new file mode 100644
+index 0000000..793c707
+--- /dev/null
++++ b/app/src/main/res/layout/note_big.xml
+@@ -0,0 +1,25 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- the playback notification opened -->
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent" android:layout_height="wrap_content"
++    android:orientation="vertical">
++        <TextView android:id="@+id/nb_title" style="@android:style/TextAppearance.Material.Notification.Title"
++            android:layout_width="match_parent" android:layout_height="wrap_content"
++            android:ellipsize="end" android:maxLines="1" android:textSize="14sp" />
++        <TextView android:id="@+id/nb_artist" style="@android:style/TextAppearance.Material.Notification"
++            android:layout_width="match_parent" android:layout_height="wrap_content"
++            android:ellipsize="end" android:maxLines="1" android:textSize="12sp" />
++    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
++        android:layout_marginTop="4dp" android:layoutDirection="ltr" android:orientation="horizontal">
++        <ImageView android:id="@+id/nb_prev" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
++            android:padding="12dp" android:tint="@color/accent" />
++        <ImageView android:id="@+id/nb_back" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
++            android:padding="12dp" android:tint="@color/accent" />
++        <ImageView android:id="@+id/nb_play" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
++            android:padding="12dp" android:tint="@color/accent" />
++        <ImageView android:id="@+id/nb_fwd" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
++            android:padding="12dp" android:tint="@color/accent" />
++        <ImageView android:id="@+id/nb_next" android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
++            android:padding="12dp" android:tint="@color/accent" />
++    </LinearLayout>
++</LinearLayout>
+diff --git a/app/src/main/res/layout/note_small.xml b/app/src/main/res/layout/note_small.xml
+new file mode 100644
+index 0000000..fb92e72
+--- /dev/null
++++ b/app/src/main/res/layout/note_small.xml
+@@ -0,0 +1,24 @@
++<?xml version="1.0" encoding="utf-8"?>
++<!-- the playback notification as it sits closed: its buttons are there without opening it -->
++<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
++    android:layout_width="match_parent" android:layout_height="wrap_content"
++    android:gravity="center_vertical" android:orientation="horizontal">
++    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
++        android:layout_weight="1" android:orientation="vertical">
++        <TextView android:id="@+id/nb_title" style="@android:style/TextAppearance.Material.Notification.Title"
++            android:layout_width="match_parent" android:layout_height="wrap_content"
++            android:ellipsize="end" android:maxLines="1" android:textSize="14sp" />
++        <TextView android:id="@+id/nb_artist" style="@android:style/TextAppearance.Material.Notification"
++            android:layout_width="match_parent" android:layout_height="wrap_content"
++            android:ellipsize="end" android:maxLines="1" android:textSize="12sp" />
++    </LinearLayout>
++    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
++        android:layoutDirection="ltr" android:orientation="horizontal">
++        <ImageView android:id="@+id/nb_back" android:layout_width="40dp" android:layout_height="44dp"
++            android:padding="9dp" android:tint="@color/accent" />
++        <ImageView android:id="@+id/nb_play" android:layout_width="40dp" android:layout_height="44dp"
++            android:padding="9dp" android:tint="@color/accent" />
++        <ImageView android:id="@+id/nb_fwd" android:layout_width="40dp" android:layout_height="44dp"
++            android:padding="9dp" android:tint="@color/accent" />
++    </LinearLayout>
++</LinearLayout>
