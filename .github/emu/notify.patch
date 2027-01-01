@@ -1,0 +1,93 @@
+diff --git a/app/src/main/java/app/web/tasweef/twa/MainActivity.kt b/app/src/main/java/app/web/tasweef/twa/MainActivity.kt
+index c2db405..eba2556 100644
+--- a/app/src/main/java/app/web/tasweef/twa/MainActivity.kt
++++ b/app/src/main/java/app/web/tasweef/twa/MainActivity.kt
+@@ -172,10 +172,22 @@ class MainActivity : ComponentActivity() {
+     /** The page's audio player: what it plays now (see PlaybackService). It goes on with the screen off. */
+     private fun playing(now: PlaybackService.Now) {
+         web.keepPlaying = true
++        if (now.playing) askToNotify()
+         PlaybackService.onCommand = { cmd, arg -> js("window.__twMedia && window.__twMedia('$cmd'${if (arg != null) ",$arg" else ""})") }
+         PlaybackService.update(this, now)
+     }
+ 
++    // the playback controls are a notification: ask once, the first time something plays
++    private var askedToNotify = false
++    private val askNotes = registerForActivityResult(ActivityResultContracts.RequestPermission()) { PlaybackService.refresh() }
++    private fun askToNotify() {
++        if (askedToNotify || Build.VERSION.SDK_INT < 33) return
++        askedToNotify = true
++        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
++            askNotes.launch(android.Manifest.permission.POST_NOTIFICATIONS)
++        }
++    }
++
+     private fun playerClosed() {
+         web.keepPlaying = false
+         PlaybackService.stop()
+diff --git a/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt b/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt
+index 1dc24bb..a0aae34 100644
+--- a/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt
++++ b/app/src/main/java/app/web/tasweef/twa/PlaybackService.kt
+@@ -32,9 +32,11 @@ import java.net.URL
+ import kotlin.concurrent.thread
+ 
+ /**
+- * The audio player's controls on the phone: a media notification and lock screen controls (previous, back 15,
+- * play/pause, forward 15, next, and the seek bar). It keeps the app running while the sound plays with the screen
+- * off. The page says what plays (TasweefApp.audioState); the buttons are sent back to it (window.__twMedia).
++ * The audio player's controls on the phone: a notification, also on the lock screen (previous, back 15,
++ * play/pause, forward 15, next). It is an ordinary notification on purpose: one tied to the media session is moved
++ * out of the list into the system's media player, which some phones don't show at all. The session still takes the
++ * headset buttons. The service keeps the app running while the sound plays with the screen off. The page says what
++ * plays (TasweefApp.audioState); the buttons are sent back to it (window.__twMedia).
+  * Calls and other apps taking the sound are handled by the WebView itself, so no audio focus is asked for here.
+  */
+ class PlaybackService : Service() {
+@@ -188,7 +190,9 @@ class PlaybackService : Service() {
+                 else button(R.drawable.ic_play_play, R.string.playResume, "play", 4))
+             .addAction(button(R.drawable.ic_play_fwd, R.string.playFwd, "fwd", 5))
+             .addAction(button(R.drawable.ic_play_next, R.string.playNext, "next", 6))
+-            .setStyle(Notification.MediaStyle().setMediaSession(session?.sessionToken).setShowActionsInCompactView(1, 2, 3))
++            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(1, 2, 3)) // (no session: see the top)
++            // without this Android 12 and later may hold the notification back for 10 seconds
++            .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
+             .build()
+     }
+ 
+@@ -212,7 +216,7 @@ class PlaybackService : Service() {
+ 
+     companion object {
+         private const val NOTE_ID = 4310 // (the update notice is 4301: they must not replace each other)
+-        private const val CHANNEL = "playback"
++        private const val CHANNEL = "controls"
+         private const val ACTION_STOP = "stop"
+ 
+         /** The window that plays: "play", "pause", "prev", "next", "back", "fwd", "seek" (ms) or "stop". */
+@@ -229,13 +233,24 @@ class PlaybackService : Service() {
+             catch (_: Exception) { /* not allowed to start now: it still plays while the screen is on */ }
+         }
+ 
++        /** Main thread only: posts it again (notifications were just allowed). */
++        fun refresh() { instance?.let { s -> s.shownNote = ""; current?.let { s.show(it) } } }
++
+         /** Main thread only. */
+         fun stop() { current = null; instance?.finish() }
+ 
+         private fun channel(ctx: Context) {
+             if (Build.VERSION.SDK_INT < 26) return
+-            ctx.getSystemService(NotificationManager::class.java)
+-                .createNotificationChannel(NotificationChannel(CHANNEL, ctx.getString(R.string.chPlayback), NotificationManager.IMPORTANCE_LOW))
++            val nm = ctx.getSystemService(NotificationManager::class.java)
++            // shown with the other notifications and on the lock screen (a "silent" one is hidden there by some
++            // phones), but it makes no sound and no vibration
++            nm.createNotificationChannel(NotificationChannel(CHANNEL, ctx.getString(R.string.chPlayback), NotificationManager.IMPORTANCE_DEFAULT).apply {
++                setSound(null, null)
++                enableVibration(false)
++                setShowBadge(false)
++                lockscreenVisibility = Notification.VISIBILITY_PUBLIC
++            })
++            try { nm.deleteNotificationChannel("playback") } catch (_: Exception) { /* the old, silent one */ }
+         }
+     }
+ }
