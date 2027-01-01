@@ -463,11 +463,15 @@ class MainActivity : ComponentActivity() {
         var end = m.groupValues[2].toLongOrNull() ?: (size - 1)
         if (m.groupValues[1].isEmpty()) { start = (size - end).coerceAtLeast(0); end = size - 1 } // "bytes=-500": the last bytes
         end = end.coerceAtMost(size - 1)
-        var skipped = 0L
-        while (skipped < start) { val n = input.skip(start - skipped); if (n <= 0) break; skipped += n }
+        // Android's WebView moves to the range's first byte in this stream itself, whatever the answer says: a stream
+        // already moved there would be moved twice, and the sound would jump ahead after any seek. So it starts at
+        // the file's first byte and ends where the range ends.
         val length = end - start + 1
         val body = object : java.io.FilterInputStream(input) {
-            var left = length
+            var left = end + 1
+            override fun available(): Int = minOf(super.available().toLong(), left).toInt()
+            override fun skip(n: Long): Long = super.skip(minOf(n, left).coerceAtLeast(0)).also { left -= it }
+            override fun markSupported() = false
             override fun read(): Int = if (left <= 0) -1 else super.read().also { if (it >= 0) left-- }
             override fun read(b: ByteArray, off: Int, len: Int): Int {
                 if (left <= 0) return -1
