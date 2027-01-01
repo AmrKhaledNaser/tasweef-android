@@ -211,7 +211,7 @@ class PlaybackService : Service() {
     }
 
     companion object {
-        private const val NOTE_ID = 4301
+        private const val NOTE_ID = 4310 // (the update notice is 4301: they must not replace each other)
         private const val CHANNEL = "playback"
         private const val ACTION_STOP = "stop"
 
