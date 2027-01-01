@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- the playback notification as it sits closed: its buttons are there without opening it -->
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent" android:layout_height="wrap_content"
+    android:gravity="center_vertical" android:orientation="horizontal">
+    <LinearLayout android:layout_width="0dp" android:layout_height="wrap_content"
+        android:layout_weight="1" android:orientation="vertical">
+        <TextView android:id="@+id/nb_title" style="@android:style/TextAppearance.Material.Notification.Title"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:textSize="14sp" />
+        <TextView android:id="@+id/nb_artist" style="@android:style/TextAppearance.Material.Notification"
+            android:layout_width="match_parent" android:layout_height="wrap_content"
+            android:ellipsize="end" android:maxLines="1" android:textSize="12sp" />
+    </LinearLayout>
+    <LinearLayout android:layout_width="wrap_content" android:layout_height="wrap_content"
+        android:layoutDirection="ltr" android:orientation="horizontal">
+        <ImageView android:id="@+id/nb_back" android:layout_width="40dp" android:layout_height="44dp"
+            android:padding="9dp" android:tint="@color/accent" />
+        <ImageView android:id="@+id/nb_play" android:layout_width="40dp" android:layout_height="44dp"
+            android:padding="9dp" android:tint="@color/accent" />
+        <ImageView android:id="@+id/nb_fwd" android:layout_width="40dp" android:layout_height="44dp"
+            android:padding="9dp" android:tint="@color/accent" />
+    </LinearLayout>
+</LinearLayout>
