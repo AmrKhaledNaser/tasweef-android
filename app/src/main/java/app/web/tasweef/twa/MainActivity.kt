@@ -172,8 +172,20 @@ class MainActivity : ComponentActivity() {
     /** The page's audio player: what it plays now (see PlaybackService). It goes on with the screen off. */
     private fun playing(now: PlaybackService.Now) {
         web.keepPlaying = true
+        if (now.playing) askToNotify()
         PlaybackService.onCommand = { cmd, arg -> js("window.__twMedia && window.__twMedia('$cmd'${if (arg != null) ",$arg" else ""})") }
         PlaybackService.update(this, now)
+    }
+
+    // the playback controls are a notification: ask once, the first time something plays
+    private var askedToNotify = false
+    private val askNotes = registerForActivityResult(ActivityResultContracts.RequestPermission()) { PlaybackService.refresh() }
+    private fun askToNotify() {
+        if (askedToNotify || Build.VERSION.SDK_INT < 33) return
+        askedToNotify = true
+        if (checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            askNotes.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        }
     }
 
     private fun playerClosed() {
