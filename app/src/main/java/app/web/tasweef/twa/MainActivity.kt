@@ -120,6 +120,9 @@ class MainActivity : ComponentActivity() {
         }
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true) // YouTube's player
         web.addJavascriptInterface(Bridge(), "TasweefApp")
+        // swiped away from the recent apps: the sound ends with it
+        PlaybackService.onAppClosed = { dropPage(); finish() }
+        Updater.freshStart()
         web.webViewClient = Client()
         web.webChromeClient = Chrome()
 
@@ -164,9 +167,22 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         PlaybackService.onCommand = null
+        PlaybackService.onAppClosed = null
         PlaybackService.stop()
+        dropPage()
         taps.close()
         super.onDestroy()
+    }
+
+    // A page left alive after its window is gone goes on playing with nothing to stop it (the next window has a new
+    // page, which knows nothing of it): so it is taken down with the window.
+    private var pageDropped = false
+    private fun dropPage() {
+        if (pageDropped || !::web.isInitialized) return
+        pageDropped = true
+        web.removeCallbacks(lookForUpdate)
+        root.removeView(web)
+        web.destroy()
     }
 
     /** The page's audio player: what it plays now (see PlaybackService). It goes on with the screen off. */

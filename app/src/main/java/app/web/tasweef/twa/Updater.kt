@@ -58,18 +58,21 @@ object Updater {
     private var lookedThisRun = false
     private var looking = false
 
+    /** A new window (the app opened, though its process may have stayed): the next look is at once. */
+    fun freshStart() { lookedThisRun = false }
+
     /**
      * Called whenever the app comes to the front (and every half hour while it stays there): checks on every fresh
-     * start, then at most every 10 minutes, and when a newer build exists offers it right inside the app (at most once
+     * start, then at most every minute, and when a newer build exists offers it right inside the app (at most once
      * a day per build, so "later" isn't nagged), besides the notification.
      */
     fun checkOnResume(activity: android.app.Activity) {
         val prefs = activity.getSharedPreferences("updater", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (looking || (lookedThisRun && now - prefs.getLong("resumeCheckedAt", 0) < 10 * 60 * 1000L)) return
+        if (looking || (lookedThisRun && now - prefs.getLong("resumeCheckedAt", 0) < 60 * 1000L)) return
         looking = true
         thread(name = "update-check-ui") {
-            Thread.sleep(5000) // the app opens first
+            Thread.sleep(2500) // the app opens first
             val info = fetch(activity)
             activity.runOnUiThread {
                 looking = false

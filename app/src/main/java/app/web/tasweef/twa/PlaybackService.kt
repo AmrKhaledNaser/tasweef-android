@@ -215,8 +215,13 @@ class PlaybackService : Service() {
         stopSelf()
     }
 
-    // the app swiped away from the recent apps: its page is gone, and the sound with it
-    override fun onTaskRemoved(rootIntent: Intent?) { current = null; finish() }
+    // the app swiped away from the recent apps (not one of its small popups): close its page, and the sound with it
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (rootIntent?.component?.className?.endsWith("MainActivity") == false) return
+        onAppClosed?.invoke()
+        current = null
+        finish()
+    }
 
     override fun onDestroy() {
         if (instance === this) instance = null
@@ -233,6 +238,8 @@ class PlaybackService : Service() {
 
         /** The window that plays: "play", "pause", "prev", "next", "back", "fwd", "seek" (ms) or "stop". */
         @Volatile var onCommand: ((String, Long?) -> Unit)? = null
+        /** Set by the window: the app was closed from the recent apps. */
+        @Volatile var onAppClosed: (() -> Unit)? = null
         private var current: Now? = null
         private var instance: PlaybackService? = null
 
