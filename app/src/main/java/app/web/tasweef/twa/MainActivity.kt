@@ -142,13 +142,23 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
-        Updater.checkOnResume(this) // a newer build is offered right here, not only as a notification
+        lookForUpdate.run() // a newer build is offered right here, not only as a notification
         // a download that finishes while the window is open shows on the Downloads page right away
         DlStore.onChange = { js("window.__twDownloads && window.__twDownloads()") }
     }
 
+    // also while the app stays open for long
+    private val lookForUpdate = object : Runnable {
+        override fun run() {
+            web.removeCallbacks(this)
+            Updater.checkOnResume(this@MainActivity)
+            web.postDelayed(this, 30 * 60 * 1000L)
+        }
+    }
+
     override fun onPause() {
         super.onPause()
+        web.removeCallbacks(lookForUpdate)
         DlStore.onChange = null
     }
 
@@ -216,6 +226,9 @@ class MainActivity : ComponentActivity() {
 
     inner class Bridge {
         @JavascriptInterface fun version(): String = LauncherInfo.NATIVE_VERSION
+
+        /** This install's build number. A page that finds it here leaves looking for updates to the app. */
+        @JavascriptInterface fun build(): Int = Updater.installedCode(this@MainActivity).toInt()
 
         /** The phone's own small taps, as its settings allow: tick (one step passed), tap (a press), hold (something lifted), drop (put down). */
         @JavascriptInterface fun haptic(kind: String) {

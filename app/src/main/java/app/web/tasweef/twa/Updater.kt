@@ -55,22 +55,29 @@ object Updater {
         null
     }
 
+    private var lookedThisRun = false
+    private var looking = false
+
     /**
-     * Called whenever the app comes to the front: checks at most every 10 minutes, and when a newer build exists
-     * offers it right inside the app (at most once a day per build, so "later" isn't nagged), besides the notification.
+     * Called whenever the app comes to the front (and every half hour while it stays there): checks on every fresh
+     * start, then at most every 10 minutes, and when a newer build exists offers it right inside the app (at most once
+     * a day per build, so "later" isn't nagged), besides the notification.
      */
     fun checkOnResume(activity: android.app.Activity) {
         val prefs = activity.getSharedPreferences("updater", Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
-        if (now - prefs.getLong("resumeCheckedAt", 0) < 10 * 60 * 1000L) return
-        prefs.edit().putLong("resumeCheckedAt", now).apply()
+        if (looking || (lookedThisRun && now - prefs.getLong("resumeCheckedAt", 0) < 10 * 60 * 1000L)) return
+        looking = true
         thread(name = "update-check-ui") {
             Thread.sleep(5000) // the app opens first
-            val info = fetch(activity) ?: return@thread
-            prefs.edit().putLong("checkedAt", now).apply()
-            if (info.code <= installedCode(activity)) return@thread
-            if (prefs.getLong("offered", 0) == info.code && now - prefs.getLong("offeredAt", 0) < 24 * 3600 * 1000L) return@thread
+            val info = fetch(activity)
             activity.runOnUiThread {
+                looking = false
+                if (info == null) return@runOnUiThread // offline: asked again next time
+                lookedThisRun = true
+                prefs.edit().putLong("resumeCheckedAt", now).putLong("checkedAt", now).apply()
+                if (info.code <= installedCode(activity)) return@runOnUiThread
+                if (prefs.getLong("offered", 0) == info.code && now - prefs.getLong("offeredAt", 0) < 24 * 3600 * 1000L) return@runOnUiThread
                 if (activity.isFinishing || activity.isDestroyed || !activity.hasWindowFocus()) { // left meanwhile: next time
                     prefs.edit().putLong("resumeCheckedAt", 0).apply()
                     return@runOnUiThread
