@@ -32,7 +32,7 @@ jobs:
           if [ "${{ matrix.variant }}" = "after" ] && ! git apply --reverse --check .github/emu/notify.patch 2>/dev/null; then git apply .github/emu/notify.patch; fi
           sed -i 's/include("arm64-v8a", "armeabi-v7a")/include("x86_64")/' app/build.gradle.kts
           sed -i 's/web.addJavascriptInterface(Bridge(), "TasweefApp")/&; android.webkit.WebView.setWebContentsDebuggingEnabled(true)/' app/src/main/java/app/web/tasweef/twa/MainActivity.kt
-          gradle assembleDebug --no-daemon -q
+          VERSION_CODE=999999 gradle assembleDebug --no-daemon -q  # (an old build number would open the update page)
           cp app/build/outputs/apk/debug/app-x86_64-debug.apk "$RUNNER_TEMP/app.apk"
           pip install -q websocket-client pillow
       - name: Let the emulator use the processor
@@ -46,6 +46,9 @@ jobs:
           arch: x86_64
           profile: pixel_6
           script: python3 .github/emu/test.py "$RUNNER_TEMP/app.apk" out ${{ matrix.variant }}
+      - name: Pictures into the log
+        if: always()
+        run: python3 .github/emu/pics.py out
       - uses: actions/upload-artifact@v4
         if: always()
         with:
