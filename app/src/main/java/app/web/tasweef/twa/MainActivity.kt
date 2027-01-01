@@ -55,7 +55,7 @@ import kotlin.concurrent.thread
  * The page talks to the app through window.TasweefApp (downloads on the phone, updates, Google sign-in…).
  */
 class MainActivity : ComponentActivity() {
-    private lateinit var web: WebView
+    private lateinit var web: KeepWebView
     private lateinit var root: FrameLayout
     private val taps by lazy { Taps(this) }
     @Volatile private var pageReady = false
@@ -86,7 +86,7 @@ class MainActivity : ComponentActivity() {
         window.navigationBarColor = Color.TRANSPARENT
 
         root = FrameLayout(this)
-        web = WebView(this)
+        web = KeepWebView(this)
         root.addView(web, FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
         setContentView(root)
         ViewCompat.setOnApplyWindowInsetsListener(root) { v, insets ->
@@ -153,8 +153,22 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
+        PlaybackService.onCommand = null
+        PlaybackService.stop()
         taps.close()
         super.onDestroy()
+    }
+
+    /** The page's audio player: what it plays now (see PlaybackService). It goes on with the screen off. */
+    private fun playing(now: PlaybackService.Now) {
+        web.keepPlaying = true
+        PlaybackService.onCommand = { cmd, arg -> js("window.__twMedia && window.__twMedia('$cmd'${if (arg != null) ",$arg" else ""})") }
+        PlaybackService.update(this, now)
+    }
+
+    private fun playerClosed() {
+        web.keepPlaying = false
+        PlaybackService.stop()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -219,6 +233,19 @@ class MainActivity : ComponentActivity() {
 
         /** The phone's text size (1 = normal): the page's "match device" text size follows it. */
         @JavascriptInterface fun fontScale(): Float = resources.configuration.fontScale
+
+        /** The audio player's title, picture and place, each time one of them changes. */
+        @JavascriptInterface fun audioState(json: String) {
+            if (!trusted) return
+            val now = try {
+                val o = JSONObject(json)
+                PlaybackService.Now(o.optString("title"), o.optString("artist"), o.optString("art"), o.optBoolean("playing"),
+                    o.optLong("pos"), o.optLong("dur"), o.optDouble("rate", 1.0).toFloat())
+            } catch (_: Exception) { return }
+            runOnUiThread { if (!isDestroyed) playing(now) }
+        }
+        /** The player closed. */
+        @JavascriptInterface fun audioStop() { runOnUiThread { playerClosed() } }
 
         /** Safe-area sizes in CSS px, for the launch animation to start exactly where Android's launch screen is. */
         @JavascriptInterface fun insets(): String = "{\"top\":$insetTop,\"bottom\":$insetBottom}"
@@ -350,6 +377,7 @@ class MainActivity : ComponentActivity() {
     private inner class Client : WebViewClient() {
         override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
             trusted = Uri.parse(url).let { it.scheme == "https" && it.host == HOST }
+            playerClosed() // a new page has no player yet
         }
 
         override fun onPageCommitVisible(view: WebView, url: String) {
@@ -362,6 +390,7 @@ class MainActivity : ComponentActivity() {
         override fun onRenderProcessGone(view: WebView, detail: RenderProcessGoneDetail): Boolean {
             if (view !== web) return true
             pageDrew = false // nothing of it to save
+            playerClosed()
             root.removeView(view)
             view.destroy()
             val now = android.os.SystemClock.elapsedRealtime()
