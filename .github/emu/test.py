@@ -117,10 +117,12 @@ time.sleep(3)
 say('after pressing play, paused =', js('a.paused'))
 
 adb('shell', 'cmd', 'statusbar', 'collapse')
+say(adb('shell', 'locksettings', 'set-disabled', 'false').strip())  # the emulator comes with no lock screen
 adb('shell', 'input', 'keyevent', 'SLEEP')
 time.sleep(3)
 adb('shell', 'input', 'keyevent', 'WAKEUP')
 time.sleep(4)
 shot('5-lock')
+say('lock screen texts:', [t or d for t, d, *_ in nodes() if t or d])
 say('crashes:', [l for l in adb('logcat', '-d', '-b', 'crash').split('\n') if PKG in l or 'FATAL' in l][:10])
 open(f'{out}/logcat.txt', 'w').write('\n'.join(l for l in adb('logcat', '-d').split('\n') if re.search('tasweef|PlaybackService|ForegroundService|Notification', l, re.I))[-60000:])
