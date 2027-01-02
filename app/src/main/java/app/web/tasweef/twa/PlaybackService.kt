@@ -13,6 +13,7 @@ import android.content.IntentFilter
 import android.content.pm.ServiceInfo
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.drawable.Icon
 import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSession
@@ -24,7 +25,6 @@ import android.os.Looper
 import android.os.PowerManager
 import android.os.SystemClock
 import android.util.Base64
-import android.widget.RemoteViews
 import androidx.core.app.ServiceCompat
 import androidx.core.content.ContextCompat
 import java.net.HttpURLConnection
@@ -161,26 +161,10 @@ class PlaybackService : Service() {
         }
     }
 
-    private fun press(cmd: String, code: Int): PendingIntent = PendingIntent.getService(this, code,
-        Intent(this, PlaybackService::class.java).setAction(cmd), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-
-    // the notification's own layout: a phone shows an ordinary notification's buttons only once it is opened
-    private fun view(now: Now?, big: Boolean) = RemoteViews(packageName, if (big) R.layout.note_big else R.layout.note_small).apply {
-        setTextViewText(R.id.nb_title, now?.title?.ifEmpty { null } ?: getString(R.string.appName))
-        setTextViewText(R.id.nb_artist, now?.artist.orEmpty())
-        fun on(id: Int, icon: Int, label: Int, cmd: String, code: Int) {
-            setImageViewResource(id, icon)
-            setContentDescription(id, getString(label))
-            setOnClickPendingIntent(id, press(cmd, code))
-        }
-        on(R.id.nb_back, R.drawable.ic_play_back, R.string.playBack, "back", 2)
-        if (now?.playing == true) on(R.id.nb_play, R.drawable.ic_play_pause, R.string.playPause, "pause", 3)
-        else on(R.id.nb_play, R.drawable.ic_play_play, R.string.playResume, "play", 4)
-        on(R.id.nb_fwd, R.drawable.ic_play_fwd, R.string.playFwd, "fwd", 5)
-        if (big) {
-            on(R.id.nb_prev, R.drawable.ic_play_prev, R.string.playPrev, "prev", 1)
-            on(R.id.nb_next, R.drawable.ic_play_next, R.string.playNext, "next", 6)
-        }
+    private fun button(icon: Int, label: Int, cmd: String, code: Int): Notification.Action {
+        val press = PendingIntent.getService(this, code, Intent(this, PlaybackService::class.java).setAction(cmd),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return Notification.Action.Builder(Icon.createWithResource(this, icon), getString(label), press).build()
     }
 
     private fun note(now: Now?): Notification {
@@ -200,9 +184,13 @@ class PlaybackService : Service() {
             .setOngoing(playing)
             .setCategory(Notification.CATEGORY_TRANSPORT)
             .setVisibility(Notification.VISIBILITY_PUBLIC)
-            .setStyle(Notification.DecoratedCustomViewStyle())
-            .setCustomContentView(view(now, false))
-            .setCustomBigContentView(view(now, true))
+            .addAction(button(R.drawable.ic_play_prev, R.string.playPrev, "prev", 1))
+            .addAction(button(R.drawable.ic_play_back, R.string.playBack, "back", 2))
+            .addAction(if (playing) button(R.drawable.ic_play_pause, R.string.playPause, "pause", 3)
+                else button(R.drawable.ic_play_play, R.string.playResume, "play", 4))
+            .addAction(button(R.drawable.ic_play_fwd, R.string.playFwd, "fwd", 5))
+            .addAction(button(R.drawable.ic_play_next, R.string.playNext, "next", 6))
+            .setStyle(Notification.MediaStyle().setShowActionsInCompactView(1, 2, 3)) // (no session: see the top)
             // without this Android 12 and later may hold the notification back for 10 seconds
             .apply { if (Build.VERSION.SDK_INT >= 31) setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE) }
             .build()
